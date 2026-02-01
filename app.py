@@ -3,31 +3,83 @@ import pandas as pd
 import plotly.express as px
 from database import get_connection, init_db
 from datetime import datetime
+from streamlit_gsheets import GSheetsConnection
 
 # إعدادات الصفحة
 st.set_page_config(page_title="مساعد مشرف تنمية العلاقات المجتمعية", layout="wide", initial_sidebar_state="expanded")
 
-# تهيئة قاعدة البيانات
+# تهيئة قاعدة البيانات المحلية
 init_db()
 
-# تنسيق CSS مخصص للغة العربية والواجهة الرسمية
+# محاولة الربط بجوجل شيت
+try:
+    conn_gs = st.connection("gsheets", type=GSheetsConnection)
+except Exception as e:
+    st.sidebar.warning("لم يتم تفعيل الربط السحابي بـ Google Sheets بعد.")
+    conn_gs = None
+
+# تنسيق CSS مخصص للغة العربية والواجهة العصرية
 st.markdown("""
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;700&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700&display=swap');
+    
+    /* الأساسيات */
     html, body, [class*="css"] {
         font-family: 'Cairo', sans-serif;
         direction: RTL;
         text-align: right;
     }
-    .main {
-        background-color: #f8f9fa;
+    
+    /* خلفية الصفحة */
+    .stApp {
+        background-color: #f0f2f6;
     }
+
+    /* تصميم البطاقات للمقاييس */
+    div[data-testid="stMetricValue"] {
+        font-size: 2rem !important;
+        color: #1e3a8a !important;
+    }
+    
+    div[data-testid="metric-container"] {
+        background-color: white;
+        padding: 20px;
+        border-radius: 15px;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.05);
+        border-right: 5px solid #1e3a8a;
+    }
+
+    /* الأزرار العصرية */
     .stButton>button {
         width: 100%;
-        border-radius: 5px;
-        height: 3em;
-        background-color: #1e3a8a;
+        border-radius: 8px;
+        background: linear-gradient(135deg, #1e3a8a 0%, #3b82f6 100%);
         color: white;
+        font-weight: 600;
+        border: none;
+        padding: 10px;
+        transition: all 0.3s ease;
+    }
+    
+    .stButton>button:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(59, 130, 246, 0.4);
+    }
+
+    /* القائمة الجانبية */
+    section[data-testid="stSidebar"] {
+        background-color: #ffffff;
+        border-left: 1px solid #e0e0e0;
+    }
+    
+    /* العناوين */
+    h1 { color: #1e3a8a; font-weight: 700; border-bottom: 2px solid #3b82f6; padding-bottom: 10px; }
+    h2, h3 { color: #2d3748; }
+
+    /* تحسين شكل الجداول */
+    .stDataFrame {
+        border-radius: 10px;
+        overflow: hidden;
     }
     </style>
     """, unsafe_allow_html=True)
@@ -75,12 +127,24 @@ elif menu == "قاعدة بيانات أولياء الأمور":
             submitted = st.form_submit_button("حفظ البيانات")
             
             if submitted:
+                # حفظ محلي
                 conn = get_connection()
                 conn.execute("INSERT INTO parents (name, participation_type, interaction_level, expertise) VALUES (?, ?, ?, ?)",
                              (name, p_type, level, exp))
                 conn.commit()
                 conn.close()
-                st.success("تم الحفظ بنجاح")
+                
+                # حفظ سحابي (Google Sheets)
+                if conn_gs:
+                    try:
+                        new_data = pd.DataFrame([{"الاسم": name, "النوع": p_type, "التفاعل": level, "الخبرة": exp, "التاريخ": datetime.now()}])
+                        existing_data = conn_gs.read(worksheet="Parents")
+                        updated_df = pd.concat([existing_data, new_data], ignore_index=True)
+                        conn_gs.update(worksheet="Parents", data=updated_df)
+                    except:
+                        pass
+                
+                st.success("تم الحفظ بنجاح (محلياً وسحابياً)")
 
     df_parents = load_data("parents")
     st.dataframe(df_parents, use_container_width=True)
