@@ -137,14 +137,22 @@ elif menu == "قاعدة بيانات أولياء الأمور":
                 # حفظ سحابي (Google Sheets)
                 if conn_gs:
                     try:
-                        new_data = pd.DataFrame([{"الاسم": name, "النوع": p_type, "التفاعل": level, "الخبرة": exp, "التاريخ": datetime.now()}])
-                        existing_data = conn_gs.read(worksheet="Parents")
-                        updated_df = pd.concat([existing_data, new_data], ignore_index=True)
-                        conn_gs.update(worksheet="Parents", data=updated_df)
-                    except:
-                        pass
+                        new_row = {"الاسم": name, "النوع": p_type, "التفاعل": level, "الخبرة": exp, "التاريخ": str(datetime.now())}
+                        # محاولة قراءة البيانات الموجودة
+                        try:
+                            df_gs = conn_gs.read(worksheet="Parents")
+                            df_updated = pd.concat([df_gs, pd.DataFrame([new_row])], ignore_index=True)
+                        except:
+                            # إذا كانت الورقة فارغة، أنشئ جدولاً جديداً بالعناوين
+                            df_updated = pd.DataFrame([new_row])
+                        
+                        conn_gs.update(worksheet="Parents", data=df_updated)
+                        st.success("✅ تم النسخ السحابي بنجاح")
+                    except Exception as e:
+                        st.error(f"❌ فشل الحفظ السحابي: {str(e)}")
+                        st.info("تأكد من تسمية الورقة 'Parents' وإضافة العناوين في الصف الأول.")
                 
-                st.success("تم الحفظ بنجاح (محلياً وسحابياً)")
+                st.success("تم الحفظ في قاعدة البيانات المحلية")
 
     df_parents = load_data("parents")
     st.dataframe(df_parents, use_container_width=True)
